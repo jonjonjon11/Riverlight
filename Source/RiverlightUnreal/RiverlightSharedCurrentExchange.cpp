@@ -39,6 +39,8 @@ namespace
     constexpr int32 MaxSeats = UE_ARRAY_COUNT(PlatePositions);
     static_assert(UE_ARRAY_COUNT(PlateColors) == MaxSeats && UE_ARRAY_COUNT(SeatStarts) == MaxSeats);
 
+    const TCHAR* const PadSymbols[MaxSeats] = { TEXT("1"), TEXT("2"), TEXT("3"), TEXT("4") };
+
     bool IsSeat(int32 Seat)
     {
         return Seat >= 0 && Seat < MaxSeats;
@@ -435,8 +437,10 @@ void ARiverlightSharedCurrentExchangeHUD::DrawHUD()
     const int32 Count = static_cast<int32>(FMath::CountBits(static_cast<uint32>(View.Connected)));
     DrawText(FString::Printf(TEXT("Team drill   %d / %d    |    F10  %s"), Count, State->GetCapacity(),
         Seat == 0 ? TEXT("End session") : TEXT("Leave")), Caption, 28, 50, Font, .91f * Scale);
-    DrawText(SeatLine + FString::Printf(TEXT("    |    Shared rounds %d"), View.Completed),
-        bHasSeat ? PlateColors[Seat] : Caption, 28, 76, Font, .91f * Scale);
+    const FLinearColor GrayscaleText(1.0f, 1.0f, 1.0f);
+    const FString SeatSymbol = bHasSeat ? PadSymbols[Seat] : TEXT("");
+    DrawText(SeatLine + FString::Printf(TEXT(" %s    |    Shared rounds %d"), *SeatSymbol, View.Completed),
+        bHasSeat ? GrayscaleText : Caption, 28, 76, Font, .91f * Scale);
     DrawText(Step, Caption, 28, 102, Font, .86f * Scale);
     if (const auto* Plate = State->GetLocalPlate(Seat); Plate && !(View.OnPlates & Own))
     {
@@ -444,7 +448,8 @@ void ARiverlightSharedCurrentExchangeHUD::DrawHUD()
         if (Player->ProjectWorldLocationToScreen(Plate->GetComponentLocation() + FVector(0, 0, 65), Screen, true)
             && Screen.Y > 16.f + 128.f * Scale)
         {
-            DrawText(SeatName(Seat), PlateColors[Seat], Screen.X, Screen.Y, Font, Scale);
+            const FString PlateSymbol = bHasSeat ? PadSymbols[Seat] : TEXT("");
+            DrawText(PlateSymbol, GrayscaleText, Screen.X, Screen.Y, Font, Scale);
         }
     }
 }
