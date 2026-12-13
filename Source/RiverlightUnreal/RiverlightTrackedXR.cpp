@@ -17,6 +17,7 @@
 #include "HAL/PlatformTime.h"
 #include "IXRTrackingSystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "MotionControllerComponent.h"
 #include "StereoRendering.h"
 #include "UObject/UObjectGlobals.h"
@@ -73,6 +74,39 @@ bool HasFullTracking(const UMotionControllerComponent* Grip)
     return Grip && Grip->IsTracked() && Grip->CurrentTrackingStatus == ETrackingStatus::Tracked
         && !Grip->GetComponentTransform().ContainsNaN();
 }
+
+// Keep the sign and backing at the same stereo depth even when the player turns.
+UStaticMeshComponent* AddXRPlate(ACharacter& Owner, UTextRenderComponent& Label)
+{
+    if (auto* Ink = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/UnlitText.UnlitText")))
+    {
+        Label.SetTextMaterial(Ink);
+    }
+    Label.SetVerticalAlignment(EVRTA_TextCenter);
+    auto* Box = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    auto* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Riverlight/Art/Cyberspace/M_SectorEmitter.M_SectorEmitter"));
+    if (!Box || !Surface) { return nullptr; }
+    auto* Plate = CreatePart<UStaticMeshComponent>(Owner, Label, TEXT("LinkReadoutBacking"));
+    Plate->SetStaticMesh(Box);
+    Plate->SetRelativeLocation(FVector(-1.2, 0., 0.));
+    Plate->SetCanEverAffectNavigation(false);
+    Plate->SetCollisionProfileName(TEXT("NoCollision"));
+    Plate->SetGenerateOverlapEvents(false);
+    Plate->SetCastShadow(false);
+    Plate->SetHiddenInGame(true);
+    auto* Tint = UMaterialInstanceDynamic::Create(Surface, Plate);
+    Tint->SetVectorParameterValue(TEXT("Color"), FLinearColor(.001f, .005f, .012f));
+    Plate->SetMaterial(0, Tint);
+    Plate->RegisterComponent();
+    return Plate;
+}
+
+void FitXRPlate(UTextRenderComponent& Label, UStaticMeshComponent* Plate)
+{
+    if (!Plate) { return; }
+    const FVector Size = Label.GetTextLocalSize();
+    Plate->SetRelativeScale3D(FVector(.004, (Size.Y + 9.) / 100., (Size.Z + 4.) / 100.));
+}
 }
 
 URiverlightTrackedXR::URiverlightTrackedXR()
@@ -115,22 +149,24 @@ bool URiverlightTrackedXR::Initialize(bool bForNeonCombat)
     ControlGuide->SetRelativeLocation(bNeonCombat ? FVector(205.0, 0.0, -71.0) : FVector(170.0, 0.0, -36.0));
     ControlGuide->SetRelativeRotation(FRotator(0.0, 180.0, 0.0));
     ControlGuide->SetHorizontalAlignment(EHTA_Center);
-    ControlGuide->SetWorldSize(3.8f);
+    ControlGuide->SetWorldSize(bNeonCombat ? 5.2f : 3.8f);
     ControlGuide->SetCastShadow(false);
     ControlGuide->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     ControlGuide->SetHiddenInGame(true);
     ControlGuide->RegisterComponent();
     if (bNeonCombat)
     {
+        GuidePlate = AddXRPlate(*Character, *ControlGuide);
         CombatReadout = CreatePart<UTextRenderComponent>(*Character, *HeadCamera, TEXT("NeonCombatReadout"));
         CombatReadout->SetRelativeLocation(FVector(205, 0, -37));
         CombatReadout->SetRelativeRotation(FRotator(0, 180, 0));
         CombatReadout->SetHorizontalAlignment(EHTA_Center);
-        CombatReadout->SetWorldSize(3.7f);
+        CombatReadout->SetWorldSize(4.6f);
         CombatReadout->SetCastShadow(false);
         CombatReadout->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         CombatReadout->SetHiddenInGame(true);
         CombatReadout->RegisterComponent();
+        ReadoutPlate = AddXRPlate(*Character, *CombatReadout);
     }
 
     LeftGrip = CreatePart<UMotionControllerComponent>(*Character, *TrackingOrigin, TEXT("OpenXRLeftGrip"));
@@ -320,11 +356,12 @@ void URiverlightTrackedXR::UpdateCombatReadout(int32 Integrity, int32 Hostiles, 
     {
         CombatReadoutText = Next;
         CombatReadout->SetText(FText::FromString(Next));
+        FitXRPlate(*CombatReadout, ReadoutPlate);
         CombatReadout->SetTextRenderColor(Integrity <= 0 ? FColor(255, 104, 114) : FColor(187, 237, 250));
     }
     if (CombatReadout->bHiddenInGame)
     {
-        CombatReadout->SetHiddenInGame(false);
+        CombatReadout->SetHiddenInGame(false, true);
     }
 }
 
@@ -364,8 +401,14 @@ void URiverlightTrackedXR::TickComponent(float DeltaTime, ELevelTick TickType, F
     const double LossGrace = bNeonCombat ? 2.50 : TrackingLossGraceSeconds;
     IXRTrackingSystem* XR = GEngine ? GEngine->XRSystem.Get() : nullptr;
     const bool bStereo = IsStereoEnabled();
-    FQuat Orientation;
-    FVector Position;
+    FQuat Orientation = FQuat::Identity;
+    FVector Position = FVector::ZeroVector;
+    const int32 Focus = FApp::UseVRFocus() ? (FApp::HasVRFocus() ? 1 : 0) : -1;
+    if (bNeonCombat && Focus != LastFocus)
+    {
+        LastFocus = Focus;
+        LogState(TEXT("focus"), *FString::Printf(TEXT("vr_focus=%d"), Focus));
+    }
     const bool bHeadTracked = XR && XR->GetSystemName() == FName(TEXT("OpenXR")) && bStereo
         && XR->IsHeadTrackingAllowedForWorld(*GetWorld()) && XR->IsTracking(IXRTrackingSystem::HMDDeviceId)
         && XR->GetCurrentPose(IXRTrackingSystem::HMDDeviceId, Orientation, Position)
@@ -408,7 +451,7 @@ void URiverlightTrackedXR::TickComponent(float DeltaTime, ELevelTick TickType, F
             CombatHeadLocal = Position;
             CombatOrientationLocal = Orientation;
             UpdateCombatFloor(*Character, Position);
-            if (Now > CombatGuideUntil && !ControlGuide->bHiddenInGame)
+            if (Now > CombatGuideUntil && bLeftTracked && bRightTracked && !ControlGuide->bHiddenInGame)
             {
                 UpdateControlGuide();
             }
@@ -428,7 +471,7 @@ void URiverlightTrackedXR::TickComponent(float DeltaTime, ELevelTick TickType, F
     if (IsActive())
     {
         State = EState::Lost;
-        if (CombatReadout) { CombatReadout->SetHiddenInGame(true); }
+        if (CombatReadout) { CombatReadout->SetHiddenInGame(true, true); }
         StateStartedAt = Now;
         Status = TEXT("OpenXR tracking lost | standing controls paused");
         UpdateControlGuide();
@@ -451,6 +494,7 @@ void URiverlightTrackedXR::UpdateHands()
     }
     bLeftTracked = bLeftNow;
     bRightTracked = bRightNow;
+    if (bNeonCombat && bLeftTracked && bRightTracked) { CombatGuideUntil = FPlatformTime::Seconds() + 12.; }
     if (LeftVisual) { LeftVisual->SetHiddenInGame(!bLeftTracked, true); }
     if (RightVisual) { RightVisual->SetHiddenInGame(!bRightTracked, true); }
     if (IsActive())
@@ -468,16 +512,19 @@ void URiverlightTrackedXR::UpdateControlGuide()
 {
     const bool bVisible = ShouldHoldStandingInput()
         || (IsActive() && (!bNeonCombat || FPlatformTime::Seconds() <= CombatGuideUntil || !bLeftTracked || !bRightTracked));
-    ControlGuide->SetHiddenInGame(!bVisible);
+    ControlGuide->SetHiddenInGame(!bVisible, true);
     if (bVisible)
     {
         const bool bReady = IsActive() && bLeftTracked && bRightTracked;
         ControlGuide->SetTextRenderColor(bReady ? FColor(175, 255, 230) : FColor(255, 204, 124));
         ControlGuide->SetText(FText::FromString(ShouldHoldStandingInput()
             ? TEXT("Tracking paused")
-            : bReady ? (bNeonCombat ? TEXT("NEON SIEGE\nSwing to punch   |   Rising swing hits high\nRight trigger drive kick   |   Add left grip for high kick\nBoth triggers: low kick on ground / boost kick in flight\nA flight   X guard   Y pursue   B reset\nLeft grip + A: tap Chi or hold and release\nLeft grip + Y: cycle weapon   |   Brace staff / greatsword with left grip\nLeft stick click jump / vault / pull up\nBoost to wall run   |   Jump toward wall to rebound\nRight stick click smash   |   Add left grip for Rail Burst\nRight grip grab / throw\nMilky Way: ESO/S. Brunier  |  CC BY 4.0")
+            : bReady ? (bNeonCombat ? TEXT("LEFT STICK   Move      RIGHT STICK   Turn\nA   Flight      B   Reset      X   Guard\nLeft stick click   Jump\nMilky Way   ESO/S. Brunier  |  CC BY 4.0")
                 : TEXT("A or right stick click: step   B: reset   X: guard"))
-                : TEXT("Bring both controllers into view")));
+                : !bLeftTracked && !bRightTracked ? TEXT("Wake both controllers and hold them in view")
+                : bLeftTracked ? TEXT("Bring the right controller into view")
+                : TEXT("Bring the left controller into view")));
+        FitXRPlate(*ControlGuide, GuidePlate);
     }
 }
 
@@ -491,7 +538,7 @@ void URiverlightTrackedXR::ReturnToDesktop(const TCHAR* Reason)
     Status = TEXT("OpenXR unavailable | desktop view");
     bHasTrackedView = false;
     UpdateControlGuide();
-    if (CombatReadout) { CombatReadout->SetHiddenInGame(true); }
+    if (CombatReadout) { CombatReadout->SetHiddenInGame(true, true); }
     HeadCamera->Deactivate();
     LeftGrip->SetComponentTickEnabled(false);
     RightGrip->SetComponentTickEnabled(false);
@@ -529,6 +576,10 @@ void URiverlightTrackedXR::Shutdown()
     DestroyPart(RightVisual);
     DestroyPart(LeftGrip);
     DestroyPart(RightGrip);
+    DestroyPart(GuidePlate);
+    DestroyPart(ReadoutPlate);
+    CombatReadoutText.Reset();
+    LastFocus = -2;
     DestroyPart(ControlGuide);
     DestroyPart(CombatReadout);
     DestroyPart(HeadCamera);

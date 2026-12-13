@@ -258,10 +258,19 @@ void ARiverlightFlightSurveyor::UpdateNeonXR(float DeltaSeconds)
         NeonHands[0].Reset();
         NeonHands[1].Reset();
     }
+    const auto ReportStickOnce = [this](const TCHAR* Action)
+    {
+        if (!bNeonXRStickReported)
+        {
+            bNeonXRStickReported = true;
+            UE_LOG(LogRiverlightFlight, Display, TEXT("[RiverlightTrackedXR] event=stick_input action=%s"), Action);
+        }
+    };
     if (!bNeonXRSnapHeld && FMath::Abs(Turn) >= .68f)
     {
         NeonXR->SnapCombatTurn(FMath::Sign(Turn) * 30.0);
         bNeonXRSnapHeld = true;
+        ReportStickOnce(TEXT("snap"));
     }
     else if (FMath::Abs(Turn) <= .38f)
     {
@@ -304,6 +313,10 @@ void ARiverlightFlightSurveyor::UpdateNeonXR(float DeltaSeconds)
     bNeonHandWasTracked[1] = Tracked[1];
     FlightAxisRight(MoveX);
     FlightAxisForward(MoveY);
+    if (!bNeonXRStickReported && (FMath::Abs(MoveX) > .15f || FMath::Abs(MoveY) > .15f))
+    {
+        ReportStickOnce(TEXT("move"));
+    }
     if (PC->WasInputKeyJustPressed(EKeys::OculusTouch_Left_Thumbstick_Click)
         || PC->WasInputKeyJustPressed(EKeys::ValveIndex_Left_Thumbstick_Click))
     {

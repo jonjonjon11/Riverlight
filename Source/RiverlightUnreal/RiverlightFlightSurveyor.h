@@ -259,6 +259,7 @@ private:
     bool bNeonXRPresentation = false;
     bool bNeonXRHadFocus = false;
     bool bNeonXRSnapHeld = false;
+    bool bNeonXRStickReported = false;
     bool bNeonXRKickHeld = false;
     bool bNeonXRGripHeld = false;
     bool bNeonXRGrabbedWithGrip = false;

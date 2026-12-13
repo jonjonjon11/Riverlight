@@ -48,6 +48,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<UCameraComponent> HeadCamera;
     UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> ControlGuide;
     UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> CombatReadout;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> GuidePlate;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ReadoutPlate;
     UPROPERTY(Transient) TObjectPtr<UMotionControllerComponent> LeftGrip;
     UPROPERTY(Transient) TObjectPtr<UMotionControllerComponent> RightGrip;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LeftVisual;
@@ -64,6 +66,7 @@ private:
     bool bRightTracked = false;
     bool bNeonCombat = false;
     double CombatGuideUntil = 0.;
+    int32 LastFocus = -2;
     FVector CombatFloorOffset = FVector::ZeroVector;
     FVector CombatHeadLocal = FVector::ZeroVector;
     FQuat CombatOrientationLocal = FQuat::Identity;
