@@ -10,7 +10,7 @@ This is an original **3D design study**. The images are Blender renders. The pro
 
 - [Meridian-Commons.blend](Meridian-Commons.blend) contains the complete editable scene. Blender 4.5.9 reopens 73 meshes in 10 collections, 43 lights, three cameras and the procedural material graphs. All geometry, surfaces, planting, sky and lighting were built directly for this study. The scene uses no linked asset libraries or external textures.
 - [Meridian-Commons.glb](Meridian-Commons.glb) contains the foreground assembly with the water plane, four bridges, architecture and planting. Its 65 meshes, 22 materials and 505,584 triangles were checked by reimporting into a clean Blender scene. The Blender file holds the backdrop, particles frozen in the air, camera setup and lighting. The GLB carries material approximations. Recreate the animated water, surface grain, sky and bloom in the engine.
-- The [overhead layout](Four-Crossings.png) shows the four approaches. The [north threshold](North-Threshold.png) shows the instrument and exposed timber connections.
+- The [overhead layout](Four-Crossings.png) shows the four approaches. The [north threshold](North-Threshold.png) shows the instrument and exposed timber connections. The [lantern line exercise](Quiet-Partner-Exercise.md) is a short partner study for two people, standing or seated, with no required sound.
 
 ## Build at human scale
 
